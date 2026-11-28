@@ -10,4 +10,5 @@
 - [x] Grundlagen – Dateien, Verzeichnisse und Suche: Prüfungsbezug auf 13 Fachseiten ergänzt.
 - [x] Grundlagen – Shell, Hilfe in der Shell, Ein-/Ausgabe, Filter und vi/Vim: Prüfungsbezug auf 9 Fachseiten ergänzt.
 - [x] Grundlagen – Prozessverwaltung, Bash-Scripting und Anmeldung: Prüfungsbezug auf 11 Seiten ergänzt.
+- [x] Administration – Root-Zugang, Benutzerverwaltung, Systemgrundlagen und Paketverwaltung: Prüfungsbezug auf 8 Fachseiten ergänzt.
 - [ ] Weitere Verweise kapitelweise ergänzen, wenn die jeweiligen Inhalte bearbeitet werden.
