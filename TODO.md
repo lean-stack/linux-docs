@@ -12,4 +12,5 @@
 - [x] Grundlagen – Prozessverwaltung, Bash-Scripting und Anmeldung: Prüfungsbezug auf 11 Seiten ergänzt.
 - [x] Administration – Root-Zugang, Benutzerverwaltung, Systemgrundlagen und Paketverwaltung: Prüfungsbezug auf 8 Fachseiten ergänzt.
 - [x] Administration – Systemstart, Hardware und Datenträger: Prüfungsbezug auf 12 Fachseiten ergänzt.
-- [ ] Weitere Verweise kapitelweise ergänzen, wenn die jeweiligen Inhalte bearbeitet werden.
+- [x] Administration – Netzwerkkonfiguration, Logging, Zeitplanung, Drucken, Backup und Monitoring: Prüfungsbezug auf 16 Seiten ergänzt.
+- [x] Die für Linux kompakt I vorgesehenen LPIC-Verweise sind eingepflegt.
