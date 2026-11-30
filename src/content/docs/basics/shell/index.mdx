@@ -13,21 +13,32 @@ Nach der Anmeldung begrüßt uns die **Shell** – ein Programm, das Befehle ent
 Das gilt insbesondere nach einer lokalen Konsolen-Anmeldung oder einer SSH-Verbindung. Bei einer grafischen Anmeldung muss zunächst ein Terminal-Emulator geöffnet werden, um eine Shell-Sitzung zu starten.
 </Aside>
 
-## Die bash
+## Welche Shells kennt das System?
 
-Die Standard-Shell unter Linux ist die **bash** (*Bourne-Again Shell*). Sie ist auf nahezu jedem Linux-System vorhanden und die sichere Wahl für Skripte und interaktive Arbeit.
+**Bash** (Bourne-Again Shell) ist eine weit verbreitete Shell für die Arbeit im Terminal und für Skripte. Die Beispiele in diesem Kurs verwenden Bash. Welche Shell ein Benutzer bei der Anmeldung bekommt, steht im letzten Feld seines Kontoeintrags. Bei lokalen Konten findest du diesen Eintrag in `/etc/passwd`.
 
-Daneben existieren weitere Shells:
+`/etc/shells` listet die vollständigen Pfade der Shells auf, die das System als **Login-Shells** anerkennt. Werkzeuge wie `chsh` verwenden die Liste, wenn du die Login-Shell für dein Konto änderst. Die Datei zeigt die möglichen Shells, während der Kontoeintrag die tatsächlich ausgewählte Shell zeigt. [Handbuch zu shells(5)](https://manpages.debian.org/trixie/manpages/shells.5.en.html)
 
-| Shell | Besonderheit |
-|---|---|
-| `bash` | Standard; weit verbreitet; gut dokumentiert |
-| `zsh` | Komfortabel; mächtige Autovervollständigung; macOS-Standard |
-| `fish` | Anfängerfreundlich; modernes Design |
-| `sh` | POSIX-kompatibel; minimalistisch; gut für portable Skripte |
-| `dash` | Schlanke `sh`-Implementierung; oft als `/bin/sh` unter Ubuntu |
+Die folgenden Abfragen funktionieren auf Debian, RHEL und SUSE/openSUSE. Die Ausgabe hängt von den installierten Paketen und der Konfiguration ab.
 
-Jeder Benutzer hat eine konfigurierte **Default-Shell**, die bei der Anmeldung automatisch gestartet wird. Sie ist in `/etc/passwd` hinterlegt und lässt sich mit `chsh` ändern.
+```bash
+cat /etc/shells                          # Registrierte Login-Shells anzeigen
+getent passwd "$(id -un)" | cut -d: -f7  # Login-Shell des eigenen Kontos anzeigen
+readlink -f /bin/sh                      # Ziel des symbolischen Links auflösen
+```
+
+### Vier Shell-Namen auf Debian
+
+Auf einer frischen Debian-Installation kannst du in `/etc/shells` zum Beispiel diese Einträge sehen. Je nach Installation stehen dort auch die entsprechenden Pfade unter `/usr/bin`. Auf Systemen mit [zusammengeführtem `/usr`](/basics/verzeichnisse/fhs/#der-usr-merge) führen `/bin/bash` und `/usr/bin/bash` zur selben Bash-Datei.
+
+| Eintrag | Bedeutung |
+| --- | --- |
+| `/bin/sh` | Der übliche Aufrufpfad für portable Shell-Skripte. Auf Debian verweist er auf `dash`. Ein Skript mit der ersten Zeile `#!/bin/sh` sollte sich an POSIX halten. POSIX ist ein Standard, der unter anderem die grundlegende Shell-Syntax festlegt. |
+| `/bin/bash` | Bash ist unter Debian üblicherweise die Login-Shell für normale Benutzerkonten. Sie bietet Komfortfunktionen wie die Befehlshistorie und zusätzliche Skriptfunktionen wie Arrays. Benötigt ein Skript solche Bash-Funktionen, gib mit `#!/bin/bash` ausdrücklich Bash als Interpreter an. |
+| `/bin/rbash` | Bash im eingeschränkten Modus. Wenn Bash als `rbash` gestartet wird, sind zum Beispiel `cd`, Änderungen an `PATH` und Ausgabeumleitungen wie `>` gesperrt. Der Modus allein bietet keine Sicherheitsisolation für fremde Programme. |
+| `/bin/dash` | Die Debian Almquist Shell ist eine schlanke POSIX-Shell. Sie eignet sich besonders für Skripte, die mit der Standardsyntax auskommen. Auf Debian führt `readlink -f /bin/sh` deshalb zu `dash`, auf Systemen mit zusammengeführtem `/usr` typischerweise zu `/usr/bin/dash`. |
+
+Andere Distributionen können `/bin/sh` mit einer anderen Shell bereitstellen. Prüfe das Ziel mit `readlink -f /bin/sh` auch auf RHEL oder SUSE/openSUSE. Je nach installierten Paketen können in `/etc/shells` außerdem Shells wie `zsh` und `fish` stehen. [Debian zur Shell-Auswahl](https://wiki.debian.org/Shell) · [GNU Bash zum eingeschränkten Modus](https://www.gnu.org/software/bash/manual/html_node/The-Restricted-Shell.html)
 
 ## Der Prompt
 
