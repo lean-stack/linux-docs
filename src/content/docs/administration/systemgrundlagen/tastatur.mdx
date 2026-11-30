@@ -63,6 +63,35 @@ sudo localectl set-keymap de-latin1
 
 `localectl` schreibt automatisch in `/etc/vconsole.conf`.
 
+### Tastatur-LED über sysfs schalten
+
+Mit einer lokal angeschlossenen Tastatur kannst du ausprobieren, wie ein Schreibzugriff auf `/sys` ein Gerät beeinflusst. Das Beispiel gilt für RHEL, Debian und SUSE/openSUSE, wenn der Treiber die LED unter `/sys/class/leds/` bereitstellt. Eine VM mit virtueller Tastatur zeigt die physische LED des Hosts in der Regel nicht an.
+
+```bash
+ls /sys/class/leds/
+```
+
+Suche einen Eintrag mit der Endung `::capslock` oder `::numlock`. Setze unten deinen Eintrag anstelle von `input3::capslock` ein. Fehlt ein solcher Eintrag, überspringe das Beispiel. Gibt es im LED-Verzeichnis eine Datei `trigger`, prüfe sie mit `cat`. Wähle für den Versuch eine LED ohne aktiven Trigger (`[none]`), denn das Ausschalten kann einen Trigger deaktivieren.
+
+```bash
+led=/sys/class/leds/input3::capslock
+vorher=$(cat "$led/brightness")
+cat "$led/max_brightness"
+```
+
+Schalte die LED ein, beobachte sie und setze danach ihren ursprünglichen Wert zurück.
+
+```bash
+cat "$led/max_brightness" | sudo tee "$led/brightness" >/dev/null
+```
+
+```bash
+printf '0\n' | sudo tee "$led/brightness" >/dev/null
+printf '%s\n' "$vorher" | sudo tee "$led/brightness" >/dev/null
+```
+
+`brightness` steuert die Leuchte. Die Großschreibfunktion selbst ändert sich dadurch nicht. Der Desktop oder eine Tastatureingabe kann die Anzeige anschließend wieder aktualisieren. [Linux-Kernel-Dokumentation zur LED-Klasse](https://kernel.org/doc/html/latest/leds/leds-class.html)
+
 ## Grafischer Desktop
 
 ### localectl — X11-Konfiguration

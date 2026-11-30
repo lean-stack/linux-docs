@@ -95,6 +95,17 @@ Swap:         2.0Gi          0B       2.0Gi
 Datei-Cache nutzt. Die **available**-Spalte zeigt den wirklich nutzbaren Wert.
 </Aside>
 
+### RAM-Werte in `/proc/meminfo` nachlesen
+
+`free` bereitet Speicherwerte aus `/proc/meminfo` auf. Vergleiche auf RHEL, Debian oder SUSE/openSUSE die Kernel-Werte und die lesbare Übersicht:
+
+```bash
+grep -E '^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
+free -h
+```
+
+Vergleiche in der Zeile `Mem:` die Spalten `total`, `free` und `available` mit `MemTotal`, `MemFree` und `MemAvailable`. `MemFree` zählt gerade ungenutzten RAM. `MemAvailable` schätzt, wie viel RAM für neue Anwendungen verfügbar ist, ohne auslagern zu müssen. In der Schätzung steckt auch Speicher, den Linux bei Bedarf aus Caches zurückgewinnen kann. Die Werte können sich zwischen den Abfragen leicht ändern.
+
 ## vmstat — System-Statistiken
 
 ```bash

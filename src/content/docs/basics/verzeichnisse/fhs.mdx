@@ -54,8 +54,8 @@ Der Standard klassifiziert Dateien entlang zweier Achsen:
 
 `/proc` und `/sys` sind **virtuelle Dateisysteme**. Der Kernel stellt die Inhalte zur Laufzeit bereit. Du kannst viele Einträge mit denselben Befehlen lesen wie gewöhnliche Dateien.
 
-- **`/proc`** beantwortet Fragen zum laufenden System. Mit `cat /proc/cpuinfo` siehst du zum Beispiel, welche Prozessoren der Kernel erkennt. Dazu kommen Informationen zu einzelnen Prozessen. [Praxisbeispiele zu `/proc`](/administration/hardware/#proc--kernel-informationen)
-- **`/sys`** zeigt erkannte Geräte und ihre Eigenschaften. Mit `ls /sys/class/net` siehst du zum Beispiel die Netzwerkschnittstellen. Manche Attribute lassen sich mit passenden Rechten auch ändern. [Praxisbeispiele zu `/sys`](/administration/hardware/#sysfs--die-gerätehierarchie)
+- **`/proc`** beantwortet Fragen zum laufenden System. Mit `cat /proc/cpuinfo` siehst du zum Beispiel, welche Prozessoren der Kernel erkennt. Dazu kommen Informationen zu einzelnen Prozessen. [CPU- und Kernel-Daten](/administration/hardware/#proc--kernel-informationen) · [RAM-Werte in `/proc/meminfo`](/administration/monitoring/prozesse/#ram-werte-in-procmeminfo-nachlesen)
+- **`/sys`** zeigt erkannte Geräte und ihre Eigenschaften. Mit `ls /sys/class/net` siehst du zum Beispiel die Netzwerkschnittstellen. Manche Attribute lassen sich mit passenden Rechten auch ändern. [SCSI-Rescan](/administration/hardware/werkzeuge/#scsi-rescan-neuen-datenträger-erkennen) · [Tastatur-LED schalten](/administration/systemgrundlagen/tastatur/#tastatur-led-über-sysfs-schalten)
 
 ### Kaum noch relevant
 

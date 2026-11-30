@@ -73,6 +73,25 @@ lsblk -f                   # mit Dateisystem-Typ und UUID
 lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,MODEL
 ```
 
+### SCSI-Rescan: Neuen Datenträger erkennen
+
+Hänge einer laufenden **Übungs-VM** eine zusätzliche virtuelle Platte an einem SCSI-Controller an. Wenn sie nach dem Anschließen in `lsblk` fehlt, kannst du den Kernel gezielt an diesem Controller nach Geräten suchen lassen. Die Schritte gelten für RHEL, Debian und SUSE/openSUSE, wenn der virtuelle Controller über die Linux-SCSI-Schicht verwaltet wird.
+
+```bash
+lsblk -o NAME,SIZE,TYPE,MODEL
+ls -l /sys/class/scsi_host/
+```
+
+Die Einträge `host0`, `host1` usw. stehen für SCSI-Hosts. Die Ziele der Links zeigen deren Gerätepfade. Verwende in der Übung einen eindeutig zugeordneten SCSI-Controller. Im Beispiel ist es `host2`. Ersetze die Nummer durch die deines Controllers.
+
+```bash
+printf '%s\n' '- - -' | sudo tee /sys/class/scsi_host/host2/scan >/dev/null
+sudo udevadm settle
+lsblk -o NAME,SIZE,TYPE,MODEL
+```
+
+Die drei Bindestriche sind Platzhalter für Kanal, Ziel-ID und logische Einheit (LUN). Damit durchsucht Linux alle drei auf dem gewählten Host. `udevadm settle` wartet, bis die bereits anstehenden Geräteereignisse abgearbeitet sind. Vergleiche die Ausgaben von `lsblk`. Die zusätzliche Platte sollte als neues Gerät mit der erwarteten Größe erscheinen. Der Scan legt keine Partitionen an und formatiert nichts. Wenn der Datenträger weiterhin fehlt, prüfe den Controller in der VM-Konfiguration und die [Kernel-Meldungen](/administration/logging/dmesg/). [Red Hat zum SCSI-Rescan](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/5/pdf/online_storage_reconfiguration_guide/Red_Hat_Enterprise_Linux-5-Online_Storage_Reconfiguration_Guide-en-US.pdf)
+
 ## lsmem — RAM
 
 ```bash
