@@ -1,0 +1,93 @@
+---
+title: Partitionen und Dateisysteme vergrößern
+description: Eine größere VMware-Platte im Linux-Gast nutzen und ext4, XFS oder Btrfs vergrößern.
+sidebar:
+  order: 7
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Mehr Platz in VMware bedeutet zunächst nur, dass die **virtuelle Platte** größer ist. Damit der Platz unter `/` nutzbar wird, müssen bei einer einfachen Partitionierung auch die **Root-Partition** und das darauf liegende **Dateisystem** wachsen. Bei [LVM](../lvm/) liegen gegebenenfalls noch ein Physical Volume und ein Logical Volume dazwischen.
+
+## VMware-Beispiel: EFI und eine direkte Root-Partition
+
+Die Übungs-VM verwendet GPT. `/dev/sda1` ist die EFI-Systempartition und `/dev/sda2` die letzte Partition mit dem Root-Dateisystem. Hinter ihr liegt nach der Erweiterung zusammenhängender freier Platz. Passe Gerätenamen und Partitionsnummer an deinen Aufbau an. Bei NVMe kann die Platte zum Beispiel `/dev/nvme0n1` und die Partition `/dev/nvme0n1p2` heißen.
+
+<Aside type="caution" title="Backup und Aufbau prüfen">
+Sorge vor Änderungen an der Partitionstabelle für ein überprüftes Backup. Der Ablauf gilt für ein Dateisystem direkt auf der letzten Partition. Wenn `lsblk` beispielsweise LUKS, RAID oder LVM zwischen Partition und Dateisystem zeigt, bestimme zuerst die richtige Reihenfolge für diesen Aufbau. Wenn hinter der Root-Partition eine andere Partition liegt, lässt sich die Root-Partition mit diesem Ablauf nur bis zu deren Anfang vergrößern.
+</Aside>
+
+### 1. Virtuelle Platte vergrößern
+
+Prüfe vor der Änderung in Linux die Zuordnung und Größe:
+
+```bash
+findmnt -no SOURCE,FSTYPE /
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+df -hT /
+```
+
+Erhöhe in VMware die Größe der vorhandenen virtuellen Platte, zum Beispiel von 40 auf 60 GiB. Bei vSphere/ESXi geht das über **Edit Settings → Hard Disk**, bei Workstation über **VM Settings → Hard Disk → Utilities → Expand**. Ob die Änderung bei laufender VM möglich ist, hängt vom VMware-Produkt und dem Controller ab. Wenn die Option wegen eines Snapshots gesperrt ist, kläre die VMware-seitigen Voraussetzungen vor der Änderung. [Broadcom-Anleitung zur VMDK-Erweiterung](https://knowledge.broadcom.com/external/article?legacyId=1004047)
+
+Starte die VM bei Bedarf neu und prüfe mit `lsblk`, ob die **Platte** bereits 60 GiB meldet. Bei einer laufenden VM mit SCSI-Platte kannst du stattdessen die Größe des vorhandenen Geräts neu einlesen, sofern der Treiber den Pfad anbietet:
+
+```bash
+printf '1\\n' | sudo tee /sys/class/block/sda/device/rescan >/dev/null
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS /dev/sda
+```
+
+Das ist ein Rescan der vorhandenen Platte. Der [SCSI-Host-Scan für eine neu angehängte Platte](/administration/hardware/werkzeuge/#scsi-rescan-neuen-datenträger-erkennen) ist ein anderer Vorgang. Fahre erst fort, wenn Linux die größere Kapazität anzeigt.
+
+### 2. Root-Partition vergrößern
+
+`growpart` vergrößert die Partition nach hinten. Unter Debian ist es im Paket `cloud-guest-utils` (`sudo apt install cloud-guest-utils`), unter RHEL im Paket `cloud-utils-growpart` (`sudo dnf install cloud-utils-growpart`). Wenn `growpart` auf SUSE/openSUSE installiert ist, gelten dieselben Befehle. Die Alternative mit GNU Parted steht darunter. [Debian-Paketbeschreibung](https://packages.debian.org/trixie/cloud-guest-utils) · [Red Hat zu growpart](https://access.redhat.com/kb/5540131)
+
+```bash
+sudo growpart -N /dev/sda 2
+sudo growpart /dev/sda 2
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS /dev/sda
+```
+
+`-N` zeigt den geplanten Stand ohne Schreibzugriff. Prüfe dabei, dass Partition 2 die Root-Partition ist und ihr Startsektor gleich bleibt. Die EFI-Partition wird bei diesem Aufbau nicht verändert. `growpart` erwartet den Plattenpfad und die Partitionsnummer als zwei Argumente.
+
+**Alternative mit GNU Parted.** `parted` ist auf RHEL, Debian und SUSE/openSUSE als Paket `parted` verfügbar. Der folgende Ablauf verwendet das interaktive Programm. Führe `resizepart` nur aus, wenn `print free` freien Platz direkt hinter Partition 2 zeigt und sie die letzte Partition ist:
+
+```text
+sudo parted /dev/sda
+(parted) unit s
+(parted) print free
+(parted) resizepart 2 100%
+(parted) print
+(parted) quit
+```
+
+Nach der Plattenerweiterung kann Parted darauf hinweisen, dass die GPT-Sicherungstabelle noch an der alten Position liegt. Wenn du die vergrößerte GPT-Platte eindeutig identifiziert hast, lässt `Fix` Parted die Sicherungstabelle ans neue Ende verschieben. Wähle nur **eine** der beiden Methoden. Zeigt `lsblk` danach weiter die alte Partitionsgröße oder konnte der Kernel die Tabelle wegen der eingehängten Root-Partition nicht neu einlesen, starte die VM geordnet neu und prüfe erneut. Vergrößere das Dateisystem erst, wenn die Partition die erwartete Größe meldet.
+
+## Dateisystem vergrößern
+
+Ermittle den Typ mit `findmnt -no SOURCE,FSTYPE /`. Wähle **genau den passenden Befehl**. Die Befehle gelten auf RHEL, Debian und SUSE/openSUSE, soweit der Dateisystemtyp unterstützt wird und das passende Paket vorhanden ist.
+
+| Dateisystem | Befehl für das Beispiel | Werkzeugpaket |
+| --- | --- | --- |
+| ext4 | `sudo resize2fs /dev/sda2` · Blockgerät angeben | `e2fsprogs` |
+| XFS | `sudo xfs_growfs /` · Einhängepunkt angeben | `xfsprogs` |
+| Btrfs auf einem Gerät | `sudo btrfs filesystem resize max /` · Einhängepunkt angeben | `btrfs-progs` |
+
+Ein eingehängtes ext4-Dateisystem kann normalerweise online wachsen. XFS und das gezeigte Btrfs-Beispiel werden im eingehängten Zustand vergrößert. Die Befehle nutzen den verfügbaren Platz auf der darunterliegenden Speicherebene. Bei ext4 auf LVM verwendest du den LV-Pfad anstelle von `/dev/sda2`. Bei einem Btrfs-Dateisystem mit mehreren Geräten wird die Größe pro Gerät verwaltet. [Red Hat zur Größenänderung von Dateisystemen](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/htmlsingle/managing_file_systems/index) · [Btrfs-Dokumentation](https://btrfs.readthedocs.io/en/latest/Resize.html)
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+df -hT /
+```
+
+`lsblk` zeigt Platte und Partition oder LV. `df` zeigt jetzt die nutzbare Größe des eingehängten Root-Dateisystems. Durch EFI-Partition und Dateisystem-Metadaten kann sie etwas kleiner sein als die Größe der virtuellen Platte.
+
+## Verkleinern im Überblick
+
+Beim Verkleinern ist die Reihenfolge umgekehrt. Zuerst muss das Dateisystem kleiner werden, bevor die darunterliegende Partition oder das LV verkleinert werden darf. Plane dafür ein Backup und ein Wartungsfenster ein.
+
+- **ext4** lässt sich mit `resize2fs` nur ausgehängt verkleinern. Für das Root-Dateisystem brauchst du daher ein Rettungs- oder Live-System.
+- **XFS** lässt sich mit den üblichen unterstützten Werkzeugen nicht verkleinern. Der Weg führt über ein neues, kleineres Dateisystem und die Wiederherstellung der Daten.
+- **Btrfs** kann eingehängt verkleinert werden. Die Daten müssen in die Zielgröße passen und eventuell innerhalb des Dateisystems verschoben werden.
+
+Das Verkleinern eines Dateisystems macht die VMware-Platte nicht automatisch kleiner. Die Größe der virtuellen Platte ist eine eigene Aufgabe auf Hypervisor-Ebene.

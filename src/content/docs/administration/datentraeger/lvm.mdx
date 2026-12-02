@@ -1,0 +1,72 @@
+---
+title: LVM – Logische Datenträger
+description: Mit Linux LVM Speicher bündeln und ein vorhandenes Volume um eine zusätzliche virtuelle Platte erweitern.
+sidebar:
+  order: 6
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Der **Logical Volume Manager (LVM)** legt eine Verwaltungsschicht zwischen die Datenträger und das Dateisystem. Bei einer Neuinstallation kannst du, wenn der Installer LVM anbietet, die EFI-Systempartition separat anlegen und für das Root-Dateisystem ein logisches Volume vorsehen. Ob zusätzlich eine separate `/boot`-Partition sinnvoll oder erforderlich ist, hängt vom Installer und vom Boot- beziehungsweise Verschlüsselungsaufbau ab.
+
+| Ebene | Bedeutung | Beispiel |
+| --- | --- | --- |
+| **Physical Volume (PV)** | Ein Datenträger oder eine Partition, die für LVM vorbereitet wurde | `/dev/sda3`, später auch `/dev/sdb` |
+| **Volume Group (VG)** | Der Speicherpool aus einem oder mehreren PVs | `vg_system` |
+| **Logical Volume (LV)** | Ein aus der VG zugeteilter virtueller Blockdatenträger | `/dev/vg_system/root` |
+| **Dateisystem** | Die Struktur für Dateien auf einem LV | ext4, XFS oder Btrfs |
+| **Einhängepunkt** | Der Pfad, unter dem Linux den Inhalt bereitstellt | `/` |
+
+Wenn die VG bereits freien Platz hat, kannst du ein LV direkt vergrößern. Ist der Pool zu klein, kannst du eine weitere Platte als PV hinzufügen. Platz im Pool und Platz im Dateisystem sind getrennte Größen.
+
+## Vorhandenen Aufbau erkennen
+
+Die folgenden Befehle gelten gemeinsam für RHEL, Debian und SUSE/openSUSE. Falls die LVM-Werkzeuge fehlen, installiere `lvm2` mit `sudo dnf install lvm2` auf RHEL, `sudo apt install lvm2` auf Debian oder `sudo zypper install lvm2` auf SUSE/openSUSE.
+
+```bash
+findmnt -no SOURCE,FSTYPE /
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+sudo pvs
+sudo vgs
+sudo lvs -o lv_path,lv_size,vg_name,segtype,devices
+```
+
+`pvs`, `vgs` und `lvs` zeigen die drei LVM-Ebenen. `VFree` in `vgs` zeigt den freien Platz der VG. Wenn `lsblk` für das Root-Dateisystem eine gewöhnliche Partition ohne LVM-Zwischenschicht zeigt, folge dem [Beispiel für eine direkte Root-Partition](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition).
+
+## Praxis: Eine neue virtuelle Platte hinzufügen
+
+In diesem Beispiel liegt `/` auf dem vorhandenen **linearen** LV `/dev/vg_system/root`. Die VM bekommt eine zweite, leere virtuelle Platte mit 20 GiB, die Linux als `/dev/sdb` erkennt. Das Beispiel verwendet die ganze Platte als PV. Bei einem SCSI-Controller hilft der [SCSI-Rescan](/administration/hardware/werkzeuge/#scsi-rescan-neuen-datenträger-erkennen), falls die neue Platte noch fehlt.
+
+<Aside type="caution" title="Zielgerät vor dem Schreiben prüfen">
+Arbeite in einer Übungs-VM oder mit einem überprüften Backup. Vergleiche `lsblk` vor und nach dem Hinzufügen. Verwende für `pvcreate` ausschließlich die eindeutig identifizierte leere neue Platte. Prüfe Modell, Größe und vorhandene Partitionen. `wipefs --no-act /dev/sdb` zeigt vorhandene Signaturen an, ohne sie zu löschen. Wenn die Platte bereits Daten enthält oder die Zuordnung unklar ist, brich ab.
+</Aside>
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL
+sudo wipefs --no-act /dev/sdb
+sudo pvcreate /dev/sdb
+sudo vgextend vg_system /dev/sdb
+sudo pvs
+sudo vgs
+```
+
+`pvcreate` initialisiert die neue Platte für LVM. `vgextend` fügt das PV dem bestehenden Pool hinzu. Jetzt sollte `VFree` um ungefähr die Kapazität der neuen Platte gestiegen sein.
+
+```bash
+sudo lvextend -L +10G /dev/vg_system/root
+sudo lvs -o lv_path,lv_size,devices
+```
+
+`+10G` fügt 10 GiB hinzu. Der restliche freie Platz bleibt in der VG. Jetzt ist das LV größer. Damit `df` mehr Platz anzeigt, vergrößere anschließend das [Dateisystem mit dem passenden Werkzeug](../dateisystem-resize/#dateisystem-vergrößern). Bei ext4 gibst du dafür den LV-Pfad an. Bei XFS oder Btrfs verwendest du den Einhängepunkt `/`.
+
+Ein lineares LV kann Daten auf beiden Platten ablegen. Dann müssen beide virtuellen Platten an der VM bleiben. LVM stellt in diesem Aufbau keine Spiegelung bereit.
+
+## Alternative: Die vorhandene LVM-Platte vergrößern
+
+Wenn du die bestehende virtuelle Platte vergrößerst und das PV beispielsweise auf der letzten Partition `/dev/sda3` liegt, muss Linux zuerst die größere Platte und dann die größere Partition sehen. Verwende dazu den [Ablauf zum Vergrößern einer Partition](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition) mit deiner PV-Partition. Danach vergrößert `sudo pvresize /dev/sda3` das PV innerhalb der VG. Bei einem PV auf einer ganzen Platte entfällt der Partitionsschritt. Prüfe `VFree`, erweitere das gewünschte LV und vergrößere zuletzt das Dateisystem. Dieser Ablauf setzt eine direkte LVM-Schicht voraus. Bei Verschlüsselung oder RAID kommt eine weitere Speicherschicht hinzu.
+
+[Red Hat zur Verwaltung logischer Volumes](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_and_managing_logical_volumes/configuring_and_managing_logical_volumes)
+
+## Prüfungsbezug
+
+LPIC-1, Prüfung **101-500**. [Lernziel 102.1](https://www.lpi.org/our-certifications/exam-101-102-objectives/#Topic_102:_Linux_Installation_and_Package_Management) umfasst die grundlegenden Funktionen von LVM. Die Erweiterung einer VM-Platte ist eine praktische Anwendung.
