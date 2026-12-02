@@ -1,72 +1,147 @@
 ---
 title: LVM – Logische Datenträger
-description: Mit Linux LVM Speicher bündeln und ein vorhandenes Volume um eine zusätzliche virtuelle Platte erweitern.
+description: Eine leere Platte mit LVM einrichten, ein Dateisystem erstellen und den Speicher später erweitern.
 sidebar:
   order: 6
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Der **Logical Volume Manager (LVM)** legt eine Verwaltungsschicht zwischen die Datenträger und das Dateisystem. Bei einer Neuinstallation kannst du, wenn der Installer LVM anbietet, die EFI-Systempartition separat anlegen und für das Root-Dateisystem ein logisches Volume vorsehen. Ob zusätzlich eine separate `/boot`-Partition sinnvoll oder erforderlich ist, hängt vom Installer und vom Boot- beziehungsweise Verschlüsselungsaufbau ab.
+Der **Logical Volume Manager (LVM)** bündelt Speicher von Platten oder Partitionen zu einem Pool. Aus diesem Pool teilst du logische Datenträger für Dateisysteme zu. Für die Übung richten wir eine leere zweite Platte als Datenträger für `/srv/daten` ein.
 
 | Ebene | Bedeutung | Beispiel |
 | --- | --- | --- |
-| **Physical Volume (PV)** | Ein Datenträger oder eine Partition, die für LVM vorbereitet wurde | `/dev/sda3`, später auch `/dev/sdb` |
-| **Volume Group (VG)** | Der Speicherpool aus einem oder mehreren PVs | `vg_system` |
-| **Logical Volume (LV)** | Ein aus der VG zugeteilter virtueller Blockdatenträger | `/dev/vg_system/root` |
-| **Dateisystem** | Die Struktur für Dateien auf einem LV | ext4, XFS oder Btrfs |
-| **Einhängepunkt** | Der Pfad, unter dem Linux den Inhalt bereitstellt | `/` |
+| **Physical Volume (PV)** | Eine Platte oder Partition, die für LVM vorbereitet wurde | `/dev/sdb` |
+| **Volume Group (VG)** | Der Speicherpool aus einem oder mehreren PVs | `vg_daten` |
+| **Logical Volume (LV)** | Ein aus der VG zugeteilter virtueller Blockdatenträger | `/dev/vg_daten/daten` |
+| **Dateisystem** | Legt fest, wie Dateien auf dem LV gespeichert werden | ext4 |
+| **Einhängepunkt** | Verzeichnis, unter dem Linux den Inhalt bereitstellt | `/srv/daten` |
 
-Wenn die VG bereits freien Platz hat, kannst du ein LV direkt vergrößern. Ist der Pool zu klein, kannst du eine weitere Platte als PV hinzufügen. Platz im Pool und Platz im Dateisystem sind getrennte Größen.
+Bei einer Neuinstallation kannst du, wenn der Installer LVM anbietet, auch das Root-Dateisystem auf ein LV legen. Die EFI-Systempartition bleibt eine separate Partition. Ob zusätzlich ein eigenes `/boot` nötig ist, hängt vom Boot- und Verschlüsselungsaufbau ab.
 
-## Vorhandenen Aufbau erkennen
+## Vorbereitung
 
-Die folgenden Befehle gelten gemeinsam für RHEL, Debian und SUSE/openSUSE. Falls die LVM-Werkzeuge fehlen, installiere `lvm2` mit `sudo dnf install lvm2` auf RHEL, `sudo apt install lvm2` auf Debian oder `sudo zypper install lvm2` auf SUSE/openSUSE.
+Die gemeinsamen Befehle gelten für RHEL, Debian und SUSE/openSUSE. Falls nötig, installiere LVM und die ext4-Werkzeuge mit dem Paketmanager deiner Distribution.
 
-```bash
-findmnt -no SOURCE,FSTYPE /
-lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
-sudo pvs
-sudo vgs
-sudo lvs -o lv_path,lv_size,vg_name,segtype,devices
-```
+| Distribution | Befehl |
+| --- | --- |
+| RHEL | `sudo dnf install lvm2 e2fsprogs` |
+| Debian | `sudo apt install lvm2 e2fsprogs` |
+| SUSE/openSUSE | `sudo zypper install lvm2 e2fsprogs` |
 
-`pvs`, `vgs` und `lvs` zeigen die drei LVM-Ebenen. `VFree` in `vgs` zeigt den freien Platz der VG. Wenn `lsblk` für das Root-Dateisystem eine gewöhnliche Partition ohne LVM-Zwischenschicht zeigt, folge dem [Beispiel für eine direkte Root-Partition](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition).
-
-## Praxis: Eine neue virtuelle Platte hinzufügen
-
-In diesem Beispiel liegt `/` auf dem vorhandenen **linearen** LV `/dev/vg_system/root`. Die VM bekommt eine zweite, leere virtuelle Platte mit 20 GiB, die Linux als `/dev/sdb` erkennt. Das Beispiel verwendet die ganze Platte als PV. Bei einem SCSI-Controller hilft der [SCSI-Rescan](/administration/hardware/werkzeuge/#scsi-rescan-neuen-datenträger-erkennen), falls die neue Platte noch fehlt.
-
-<Aside type="caution" title="Zielgerät vor dem Schreiben prüfen">
-Arbeite in einer Übungs-VM oder mit einem überprüften Backup. Vergleiche `lsblk` vor und nach dem Hinzufügen. Verwende für `pvcreate` ausschließlich die eindeutig identifizierte leere neue Platte. Prüfe Modell, Größe und vorhandene Partitionen. `wipefs --no-act /dev/sdb` zeigt vorhandene Signaturen an, ohne sie zu löschen. Wenn die Platte bereits Daten enthält oder die Zuordnung unklar ist, brich ab.
-</Aside>
+Hänge eine leere virtuelle Platte mit 20 GiB an die Übungs-VM. Im Beispiel erscheint sie als `/dev/sdb`. Eine ganze Platte kann direkt als PV dienen. Wenn du sie aufteilen willst, lege zuerst eine [Partition](/administration/datentraeger/partitionierung/) an und verwende stattdessen deren Gerätepfad.
 
 ```bash
 lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL
 sudo wipefs --no-act /dev/sdb
-sudo pvcreate /dev/sdb
-sudo vgextend vg_system /dev/sdb
-sudo pvs
-sudo vgs
 ```
 
-`pvcreate` initialisiert die neue Platte für LVM. `vgextend` fügt das PV dem bestehenden Pool hinzu. Jetzt sollte `VFree` um ungefähr die Kapazität der neuen Platte gestiegen sein.
+<Aside type="caution" title="Leere Übungsplatte eindeutig identifizieren">
+Vergleiche `lsblk` vor und nach dem Anschließen. Prüfe Größe, Modell und vorhandene Partitionen. `wipefs --no-act` zeigt erkannte Signaturen an, ohne sie zu löschen. Ein leeres Ergebnis allein beweist nicht, dass die Platte frei ist. Initialisiere nur den eindeutig identifizierten, leeren Übungsdatenträger. `pvcreate` und `mkfs` schreiben auf das jeweilige Zielgerät.
+</Aside>
+
+## 1. Physical Volume anlegen
 
 ```bash
-sudo lvextend -L +10G /dev/vg_system/root
-sudo lvs -o lv_path,lv_size,devices
+sudo pvcreate /dev/sdb
+sudo pvs
 ```
 
-`+10G` fügt 10 GiB hinzu. Der restliche freie Platz bleibt in der VG. Jetzt ist das LV größer. Damit `df` mehr Platz anzeigt, vergrößere anschließend das [Dateisystem mit dem passenden Werkzeug](../dateisystem-resize/#dateisystem-vergrößern). Bei ext4 gibst du dafür den LV-Pfad an. Bei XFS oder Btrfs verwendest du den Einhängepunkt `/`.
+`pvcreate` schreibt LVM-Metadaten auf die Platte. In der Ausgabe von `pvs` sollte `/dev/sdb` erscheinen. Das Feld `VG` bleibt zunächst leer.
 
-Ein lineares LV kann Daten auf beiden Platten ablegen. Dann müssen beide virtuellen Platten an der VM bleiben. LVM stellt in diesem Aufbau keine Spiegelung bereit.
+## 2. Volume Group erstellen
 
-## Alternative: Die vorhandene LVM-Platte vergrößern
+```bash
+sudo vgcreate vg_daten /dev/sdb
+sudo vgs vg_daten
+```
 
-Wenn du die bestehende virtuelle Platte vergrößerst und das PV beispielsweise auf der letzten Partition `/dev/sda3` liegt, muss Linux zuerst die größere Platte und dann die größere Partition sehen. Verwende dazu den [Ablauf zum Vergrößern einer Partition](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition) mit deiner PV-Partition. Danach vergrößert `sudo pvresize /dev/sda3` das PV innerhalb der VG. Bei einem PV auf einer ganzen Platte entfällt der Partitionsschritt. Prüfe `VFree`, erweitere das gewünschte LV und vergrößere zuletzt das Dateisystem. Dieser Ablauf setzt eine direkte LVM-Schicht voraus. Bei Verschlüsselung oder RAID kommt eine weitere Speicherschicht hinzu.
+`vgcreate` nimmt das PV in den neuen Speicherpool auf. `VSize` gibt die Größe des Pools an, `VFree` den Platz, der noch keinem LV zugeteilt ist.
+
+## 3. Logical Volume aus dem Pool zuweisen
+
+```bash
+sudo lvcreate -L 8G -n daten vg_daten
+sudo lvs -o lv_path,lv_size,vg_name,devices vg_daten
+sudo vgs vg_daten
+```
+
+`-L 8G` legt die Größe auf 8 GiB fest. `-n daten` vergibt den Namen. Das LV steht als Blockgerät unter `/dev/vg_daten/daten` bereit. Der übrige Platz bleibt als Reserve in der VG und kann später diesem oder einem weiteren LV zugeteilt werden.
+
+## 4. Dateisystem erstellen und einhängen
+
+```bash
+sudo mkfs.ext4 /dev/vg_daten/daten
+sudo mkdir -p /srv/daten
+sudo mount /dev/vg_daten/daten /srv/daten
+findmnt --mountpoint /srv/daten
+df -hT /srv/daten
+```
+
+`mkfs.ext4` erstellt das Dateisystem auf dem **LV**. Verwende als Einhängepunkt ein leeres Verzeichnis. `findmnt` bestätigt, welches Dateisystem genau dort eingehängt ist. `df` zeigt den verfügbaren Platz. Beim Einhängen erhält der Ordner die Rechte des neuen Dateisystems. Wenn andere Benutzer dort schreiben sollen, vergib passende [Zugriffsrechte](/basics/dateien/rechte/).
+
+## 5. Einhängen beim Systemstart konfigurieren
+
+Lies die UUID des Dateisystems aus:
+
+```bash
+sudo blkid -s UUID -o value /dev/vg_daten/daten
+```
+
+Ergänze mit `sudoedit /etc/fstab` diese Zeile und ersetze `DEINE-UUID` durch den ausgegebenen Wert. Verwende nur einen Eintrag für `/srv/daten`.
+
+```text
+UUID=DEINE-UUID  /srv/daten  ext4  defaults  0  2
+```
+
+Prüfe die Datei und teste den neuen Eintrag, solange noch keine Programme auf den Übungsordner zugreifen.
+
+```bash
+sudo findmnt --verify
+sudo systemctl daemon-reload
+sudo umount /srv/daten
+sudo mount /srv/daten
+findmnt --mountpoint /srv/daten
+```
+
+`mount /srv/daten` liest den Eintrag aus `/etc/fstab`. Falls die Prüfung einen Fehler meldet, korrigiere den Eintrag vor dem nächsten Neustart. Die Felder erklärt das Kapitel [Einhängen](/administration/datentraeger/einhaengen/).
+
+## Anwendungsfall: Speicher später erweitern
+
+Jetzt kann das eingerichtete LV wachsen. Prüfe zuerst mit `sudo vgs vg_daten`, wie viel Platz unter `VFree` frei ist. Reicht der vorhandene Platz aus, beginne direkt mit `lvextend`. Brauchst du mehr Platz im Pool, kannst du zuerst eine weitere leere virtuelle Platte hinzufügen.
+
+### Zusätzliche Platte in die VG aufnehmen
+
+Die zweite Datenplatte hat in der Übung 20 GiB und heißt `/dev/sdc`. Identifiziere und prüfe sie wie oben, bevor du sie initialisierst. Falls eine neu angehängte SCSI-Platte noch fehlt, hilft der [SCSI-Rescan](/administration/hardware/werkzeuge/#scsi-rescan-neuen-datenträger-erkennen).
+
+```bash
+sudo pvcreate /dev/sdc
+sudo vgextend vg_daten /dev/sdc
+sudo pvs
+sudo vgs vg_daten
+```
+
+`vgextend` vergrößert den Pool. Ein lineares LV kann anschließend Daten auf mehreren Platten ablegen. Dann müssen alle beteiligten Platten angeschlossen bleiben. Speicher in einer VG zu bündeln erzeugt keine Spiegelung.
+
+### LV und Dateisystem vergrößern
+
+```bash
+sudo lvextend -L +16G /dev/vg_daten/daten
+sudo lvs -o lv_path,lv_size,devices vg_daten
+sudo resize2fs /dev/vg_daten/daten
+df -hT /srv/daten
+```
+
+`+16G` fügt 16 GiB hinzu. Das LV in der Übung wächst damit von 8 auf 24 GiB. Erst `resize2fs` gibt den zusätzlichen Platz im eingehängten ext4-Dateisystem frei. Für XFS und Btrfs gelten die [Befehle im Resize-Kapitel](../dateisystem-resize/#dateisystem-vergrößern).
+
+### Vorhandene virtuelle Platte vergrößern
+
+Wenn du stattdessen die ursprüngliche VMware-Platte vergrößerst, prüfe zuerst, ob Linux die neue Größe erkennt. Liegt das PV auf einer Partition, [vergrößere diese Partition](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition) vor dem nächsten Schritt. In der Übung liegt das PV direkt auf der ganzen Platte. Dann vergrößert `sudo pvresize /dev/sdb` das PV, sobald Linux die neue Plattengröße kennt. Prüfe danach erneut `VFree` und erweitere LV und Dateisystem wie oben.
+
+Für ein bestehendes Root-LV gilt dieselbe Reihenfolge. Ermittle mit `findmnt -no SOURCE,FSTYPE /`, `lsblk` und `sudo lvs -o lv_path,lv_size,devices` zuerst den tatsächlichen Aufbau. Verwende den ermittelten LV-Pfad und bei XFS oder Btrfs den Einhängepunkt `/`. Bei Verschlüsselung oder RAID kommt eine weitere Speicherschicht hinzu. Liegt das Root-Dateisystem direkt auf einer Partition, folge dem [VMware-Beispiel ohne LVM](../dateisystem-resize/#vmware-beispiel-efi-und-eine-direkte-root-partition).
 
 [Red Hat zur Verwaltung logischer Volumes](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_and_managing_logical_volumes/configuring_and_managing_logical_volumes)
 
 ## Prüfungsbezug
 
-LPIC-1, Prüfung **101-500**. [Lernziel 102.1](https://www.lpi.org/our-certifications/exam-101-102-objectives/#Topic_102:_Linux_Installation_and_Package_Management) umfasst die grundlegenden Funktionen von LVM. Die Erweiterung einer VM-Platte ist eine praktische Anwendung.
+LPIC-1, Prüfung **101-500**. [Lernziel 102.1](https://www.lpi.org/our-certifications/exam-101-102-objectives/#Topic_102:_Linux_Installation_and_Package_Management) umfasst die grundlegenden Funktionen von LVM.
